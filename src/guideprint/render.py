@@ -4,7 +4,6 @@ compile."""
 from __future__ import annotations
 
 import logging
-import shutil
 from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
@@ -159,7 +158,3 @@ class _FigureResolver:
             dpi += f" x{scale:g}"
         log.info("%s: %dx%d px at %s dpi, %.1f mm", name, info.width_px, info.height_px, dpi, width)
         return width
-
-
-def clean_build_dir(build_dir: Path) -> None:
-    shutil.rmtree(build_dir, ignore_errors=True)
