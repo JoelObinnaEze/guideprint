@@ -1,6 +1,6 @@
 // Page layout for a step-by-step guide, on paper or on a screen. The generated document calls
-// `guide` through a show rule and then uses `keep`, `lead`, `fig` and
-// `missing` to express which things must stay together on a page.
+// `guide` through a show rule and then uses `keep`, `lead`, `fig`, `together`, `section`,
+// `barcode-row`, `lines`, `nowrap`, and `missing` to lay out content across pages.
 
 #let heading-above = 1.3em
 
