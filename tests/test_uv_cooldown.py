@@ -98,6 +98,86 @@ def test_changed_pins_reports_only_moved_pins() -> None:
 
 
 @pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("Foo_Bar.Baz", "foo-bar-baz"),
+        ("FOO---bar___BAZ...QuX", "foo-bar-baz-qux"),
+    ],
+)
+def test_normalize_uses_pep503_rules(name: str, expected: str) -> None:
+    assert uc.normalize(name) == expected
+
+
+def test_pins_includes_optional_dependencies_and_extras() -> None:
+    project = tomllib.loads(
+        """\
+[project]
+dependencies = ["requests==2.32.0"]
+
+[project.optional-dependencies]
+docs = ["Foo_Bar.Baz[extra]==1.2.3"]
+"""
+    )
+
+    assert uc.pins(project) == {
+        "requests": "2.32.0",
+        "foo-bar-baz": "1.2.3",
+    }
+
+
+def test_changed_pins_cli_prints_updates(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    base = tmp_path / "base.toml"
+    head = tmp_path / "head.toml"
+    base.write_text(BASE, encoding="utf-8")
+    head.write_text(BASE.replace("ruff==0.16.10", "ruff==0.17.0"), encoding="utf-8")
+
+    assert uc.main(["--pyproject", str(head), "changed-pins", str(base)]) == 0
+
+    captured = capsys.readouterr()
+    assert captured.out == "ruff==0.17.0\n"
+    assert captured.err == ""
+
+
+def test_prune_cli_removes_matured_entries(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "pyproject.toml"
+    cutoff = (NOW - timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    path.write_text(uc.add_entries(BASE, {"ruff": (cutoff, "matured fix")}), encoding="utf-8")
+
+    assert uc.main(["--pyproject", str(path), "prune", "--now", NOW.isoformat()]) == 0
+
+    captured = capsys.readouterr()
+    assert captured.out == "ruff\n"
+    assert captured.err == ""
+    assert path.read_text(encoding="utf-8") == BASE
+
+
+def test_same_versions_cli_exit_codes_and_output(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    old = tmp_path / "old.lock"
+    new = tmp_path / "new.lock"
+    old.write_text('[[package]]\nname = "ruff"\nversion = "0.16.10"\n', encoding="utf-8")
+    new.write_text(old.read_text(encoding="utf-8"), encoding="utf-8")
+
+    assert uc.main(["same-versions", str(old), str(new)]) == 0
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == ""
+
+    new.write_text('[[package]]\nname = "ruff"\nversion = "0.17.0"\n', encoding="utf-8")
+    assert uc.main(["same-versions", str(old), str(new)]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == (
+        "versions changed: removed [('ruff', '0.16.10')], added [('ruff', '0.17.0')]\n"
+    )
+
+
+@pytest.mark.parametrize(
     "entry",
     [
         "ruff = '2026-10-09T19:47:30Z'\n",
